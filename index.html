@@ -120,10 +120,10 @@ function playerView(){
   let lastQ=null;
   view=()=>{
     const p=P[uid];jBox.classList.toggle('hidden',!!p);main.classList.toggle('hidden',!p);
-    qt.textContent=S.q||'Warte auf die nächste Frage …';rv.textContent=S.reveal?'Lösung: '+S.reveal:'';
+    qt.textContent=S.q||(S.status==='ready'?'Mach dich bereit …':'Warte auf die nächste Frage …');rv.textContent=S.reveal?'Lösung: '+S.reveal:'';
     if(S.qid!==lastQ){lastQ=S.qid;gi.value=p&&p.guessQ===S.qid?p.guess:'';gs.textContent=''}
     const excl=S.excluded&&S.excluded[uid];
-    st.textContent=S.status==='open'?(S.opts?'Wähle deine Antwort!':excl?'Du warst schon dran – die anderen sind dran.':'Buzzer frei! (Klick oder Leertaste)'):S.status==='locked'?(S.winner===uid?'Du bist dran! Antworte dem Moderator.':nm(S.winner)+' ist dran.'):S.q?'Runde beendet.':'';
+    st.textContent=S.status==='open'?(S.opts?'Wähle deine Antwort!':excl?'Du warst schon dran – die anderen sind dran.':'Buzzer frei! (Klick oder Leertaste)'):S.status==='ready'?'Gleich kommt die nächste Frage …':S.status==='locked'?(S.winner===uid?'Du bist dran! Antworte dem Moderator.':nm(S.winner)+' ist dran.'):S.q?'Runde beendet.':'';
     tl.replaceChildren(S.opts?tilesEl(S.opts,p&&p.guessQ===S.qid?p.guess:null,o=>{if(S.status==='open')R('players/'+uid).update({guess:o,guessQ:S.qid})},S.reveal):'');
     buzz.classList.toggle('hidden',!!S.opts||!S.q);
     buzz.disabled=!(S.status==='open'&&!excl);buzz.textContent=S.status==='locked'?(S.winner===uid?'DU!':'GESPERRT'):'BUZZ';
@@ -133,27 +133,30 @@ function playerView(){
 
 /* ---------------- Moderator ---------------- */
 function addScore(id,d){return R('scores/'+id).transaction(v=>(v||0)+d)}
-function startQ(i){const q=Q.questions[i];if(!q)return;R('state').set({host:uid,round:(S.round||0)+1,qi:i,qid:Date.now().toString(36),q:q.q,opts:q.opts&&q.opts.length?q.opts:null,status:'open',winner:null,excluded:null,reveal:null,endsAt:endsAt()})}
+function startQ(i){const q=Q.questions[i];if(!q)return;R('state').set({host:uid,round:(S.round||0)+1,qi:i,qid:Date.now().toString(36),q:null,opts:null,status:'ready',winner:null,excluded:null,reveal:null,endsAt:null})}
+function release(q){R('state').update({q:q.q,opts:q.opts&&q.opts.length?q.opts:null,status:'open',endsAt:endsAt()})}
 function hostView(){
   const cur=h('div',{class:'panel'}),listBox=h('div',{class:'panel'}),sbHold=h('div');
   tEl=h('div',{class:'timer hidden'});
   const link=location.origin+location.pathname+'?room='+room;
   const top=h('div',{class:'panel'},h('h1',{},'Moderator · Raum '+room),h('div',{class:'mut'},'Link für deine Freunde:'),h('div',{class:'row'},h('input',{value:link,readonly:'1',onclick:e=>e.target.select()}),h('button',{onclick:e=>{navigator.clipboard&&navigator.clipboard.writeText(link);e.target.textContent='Kopiert ✓'}},'Kopieren')));
-  const nq=h('textarea',{rows:2,placeholder:'Frage'}),na=h('input',{placeholder:'Lösung (bei Optionen: Buchstabe A–D oder Text der richtigen Option)'}),nt=h('textarea',{rows:2,placeholder:'Tipps – einer pro Zeile (nur du siehst sie)'}),no=h('textarea',{rows:3,placeholder:'Antwort-Optionen A–D, eine pro Zeile (optional, sonst Buzzer-Frage)'});
-  const add=h('button',{class:'p',onclick:()=>{const q=nq.value.trim();if(!q)return;const L=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);Q.questions.push({q,a:na.value.trim(),tips:L(nt.value),opts:L(no.value).slice(0,4)});nq.value=na.value=nt.value=no.value='';saveQ();upd()}},'Frage hinzufügen');
+  const nq=h('textarea',{rows:2,placeholder:'Frage'}),na=h('input',{placeholder:'Lösung (bei Optionen: Buchstabe A–D oder Text der richtigen Option)'}),nt=h('textarea',{rows:2,placeholder:'Tipps – einer pro Zeile (nur du siehst sie)'}),no=h('textarea',{rows:3,placeholder:'Antwort-Optionen A–D, eine pro Zeile (optional, sonst Buzzer-Frage)'}),nr=h('textarea',{rows:2,placeholder:'Vorlesetext (optional, wenn du die Frage anders vorlesen willst)'}),ni2=h('textarea',{rows:2,placeholder:'Zusatzinfo (optional, nur du siehst sie)'});
+  const add=h('button',{class:'p',onclick:()=>{const q=nq.value.trim();if(!q)return;const L=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);Q.questions.push({q,a:na.value.trim(),tips:L(nt.value),opts:L(no.value).slice(0,4),read:nr.value.trim(),info:ni2.value.trim()});nq.value=na.value=nt.value=no.value=nr.value=ni2.value='';saveQ();upd()}},'Frage hinzufügen');
   const imp=h('textarea',{rows:3,placeholder:'Fragen hier einfügen (JSON)'}),impMsg=h('div',{class:'mut'});
-  const impBtn=h('button',{onclick:()=>{try{const a=JSON.parse(imp.value);if(!Array.isArray(a))throw 0;let n=0;a.forEach(x=>{if(x&&x.q){Q.questions.push({q:String(x.q),a:String(x.a||''),tips:(x.tips||[]).map(String),opts:(x.opts||[]).map(String).slice(0,4)});n++}});saveQ();imp.value='';impMsg.textContent=n+' Fragen importiert ✓';upd()}catch(e){impMsg.textContent='Das hat nicht geklappt – der Text muss genau so eingefügt werden, wie ich ihn geschickt habe.'}}},'Importieren');
+  const impBtn=h('button',{onclick:()=>{try{const a=JSON.parse(imp.value);if(!Array.isArray(a))throw 0;let n=0;a.forEach(x=>{if(x&&x.q){Q.questions.push({q:String(x.q),a:String(x.a||''),tips:(x.tips||[]).map(String),opts:(x.opts||[]).map(String).slice(0,4),read:String(x.read||''),info:String(x.info||'')});n++}});saveQ();imp.value='';impMsg.textContent=n+' Fragen importiert ✓';upd()}catch(e){impMsg.textContent='Das hat nicht geklappt – der Text muss genau so eingefügt werden, wie ich ihn geschickt habe.'}}},'Importieren');
   const num=(k,l)=>{const i=h('input',{type:'number',min:0});i.value=Q[k];i.oninput=()=>{Q[k]=+i.value||0;saveQ()};return h('label',{class:'mut'},l,i)};
-  const edit=h('div',{class:'panel'},h('h2',{},'Neue Frage'),nq,h('div',{style:'height:8px'}),na,h('div',{style:'height:8px'}),no,h('div',{style:'height:8px'}),nt,h('div',{class:'row'},add),
+  const edit=h('div',{class:'panel'},h('h2',{},'Neue Frage'),nq,h('div',{style:'height:8px'}),na,h('div',{style:'height:8px'}),no,h('div',{style:'height:8px'}),nr,h('div',{style:'height:8px'}),ni2,h('div',{style:'height:8px'}),nt,h('div',{class:'row'},add),
     h('h2',{style:'margin-top:16px'},'Fragen importieren'),imp,h('div',{class:'row'},impBtn),impMsg,h('h2',{style:'margin-top:16px'},'Punkte & Timer'),num('pts','Richtig: Punkte'),num('minus','Falsch: Minuspunkte für den Buzzer'),num('others','Falsch: Punkte für alle anderen'),num('tsec','Timer pro Frage in Sekunden (0 = aus)'));
   let tips=0,tq=null;
   const upd=()=>{
     const q=Q.questions[S.qi];cur.replaceChildren(h('h2',{},'Aktuelle Frage'));cur.append(tEl);
-    if(!S.q)cur.append(h('div',{class:'mut'},'Starte unten eine Frage.'));
+    if(!q)cur.append(h('div',{class:'mut'},'Wähle unten eine Frage aus.'));
     else{
       if(tq!==S.qid){tq=S.qid;tips=0}
-      cur.append(h('div',{class:'q'},S.q),h('div',{class:'mut',style:'text-align:center'},S.opts?'Multiple Choice':'Buzzer + Textfeld',' · ',h('span',{class:'tag'},{open:'offen',locked:'gesperrt',closed:'beendet'}[S.status]||'')));
-      if(S.opts)cur.append(tilesEl(S.opts,null,null,S.reveal,q));
+      cur.append(h('div',{class:'q'},q.q),h('div',{class:'mut',style:'text-align:center'},q.opts&&q.opts.length?'Multiple Choice':'Buzzer + Textfeld',' · ',h('span',{class:'tag'},{ready:'noch nicht freigegeben',open:'offen',locked:'gesperrt',closed:'beendet'}[S.status]||'')));
+      if(q.read)cur.append(h('div',{class:'panel',style:'margin:10px 0 0;border-color:#22e5ff'},h('b',{},'🎤 Vorlesen: '),q.read));
+      if(q.opts&&q.opts.length)cur.append(tilesEl(q.opts,null,null,S.reveal,q));
+      if(q.info)cur.append(h('div',{class:'panel',style:'margin:10px 0 0'},h('b',{},'ℹ️ Zusatzinfo: '),q.info));
       if(q){cur.append(h('div',{style:'margin-top:10px'},h('b',{},'Lösung: '),q.a||'–'));
         const tp=q.tips||[];tp.slice(0,tips).forEach((t,i)=>cur.append(h('div',{class:'mut'},'Tipp '+(i+1)+': '+t)));
         if(tips<tp.length)cur.append(h('button',{style:'margin-top:6px',onclick:()=>{tips++;upd()}},'Tipp '+(tips+1)+' anzeigen (nur du)'))}
@@ -164,13 +167,15 @@ function hostView(){
       cur.append(h('h2',{style:'margin-top:14px'},'Eingaben ('+gs.length+'/'+Object.keys(P).length+')'));
       gs.forEach(id=>cur.append(h('div',{class:'sb'},h('span',{class:'n'},nm(id)+': ',h('b',{},P[id].guess)),h('button',{onclick:()=>addScore(id,+Q.pts)},'+'+Q.pts))));
       const r=h('div',{class:'row'});
-      if(S.status!=='closed')r.append(h('button',{onclick:()=>R('state').update({status:'closed'})},'Runde beenden'));
-      if(!S.opts&&S.status!=='open')r.append(h('button',{onclick:()=>R('state').update({round:S.round+1,status:'open',winner:null,excluded:null,endsAt:endsAt()})},'Buzzer neu freigeben'));
+      if(S.status==='ready')r.append(h('button',{class:'p',style:'font-size:18px;padding:12px 18px',onclick:()=>release(q)},'▶ Frage freigeben'));
+      if(S.status!=='closed'&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({status:'closed'})},'Runde beenden'));
+      if(!S.opts&&S.status!=='open'&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({round:S.round+1,status:'open',winner:null,excluded:null,endsAt:endsAt()})},'Buzzer neu freigeben'));
       if(S.opts&&q)r.append(h('button',{class:'p',onclick:()=>{gs.forEach(id=>rightAns(P[id].guess,q)&&addScore(id,+Q.pts));R('state').update({status:'closed',reveal:q.a})}},'Auswerten (+'+Q.pts+' für Richtige)'));
-      if(q)r.append(h('button',{onclick:()=>R('state').update({reveal:(S.opts&&q.opts[letters.indexOf(q.a.trim().toUpperCase())])||q.a||'–'})},'Lösung für alle zeigen'));
+      if(q&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({reveal:(S.opts&&q.opts[letters.indexOf(q.a.trim().toUpperCase())])||q.a||'–'})},'Lösung für alle zeigen'));
       cur.append(r);
     }
-    listBox.replaceChildren(h('h2',{},'Fragen ('+Q.questions.length+')'),...Q.questions.map((x,i)=>h('div',{class:'sb'},h('span',{class:'n'},(i+1)+'. '+x.q+' ',h('span',{class:'tag'},x.opts&&x.opts.length?'MC':'Buzz')),h('button',{class:'p',onclick:()=>startQ(i)},'Start'),h('button',{onclick:()=>{Q.questions.splice(i,1);saveQ();upd()}},'✕'))));
+    const clr=h('button',{onclick:e=>{if(e.target.dataset.s!=='1'){e.target.dataset.s='1';e.target.textContent='Wirklich ALLE Fragen löschen?';return}Q.questions=[];saveQ();upd()}},'Alle Fragen löschen');
+    listBox.replaceChildren(h('h2',{},'Fragen ('+Q.questions.length+')'),h('div',{class:'row',style:'margin:0 0 8px'},clr),...Q.questions.map((x,i)=>h('div',{class:'sb'},h('span',{class:'n'},(i+1)+'. '+x.q+' ',h('span',{class:'tag'},x.opts&&x.opts.length?'MC':'Buzz')),h('button',{class:'p',onclick:()=>startQ(i)},'Vorbereiten'),h('button',{onclick:()=>{Q.questions.splice(i,1);saveQ();upd()}},'✕'))));
     const rs=h('button',{onclick:e=>{if(e.target.dataset.s!=='1'){e.target.dataset.s='1';e.target.textContent='Wirklich alle Punkte löschen?';return}R('scores').remove();e.target.dataset.s='';e.target.textContent='Punkte zurücksetzen'}},'Punkte zurücksetzen');
     sbHold.replaceChildren(board(),h('div',{class:'row'},rs));tick();
   };
