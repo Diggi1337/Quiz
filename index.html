@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buzzer-Quiz</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:#eef0ff;font:16px/1.4 system-ui,"Segoe UI",sans-serif;background:radial-gradient(900px 600px at 50% 115%,#6d28d9aa,transparent),radial-gradient(700px 500px at 0 0,#1e3a8a66,transparent),#07041a;background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(1.5px 1.5px at 8% 18%,#fffa,transparent),radial-gradient(1.5px 1.5px at 27% 62%,#fff8,transparent),radial-gradient(2px 2px at 44% 12%,#fffb,transparent),radial-gradient(1.5px 1.5px at 63% 48%,#fff8,transparent),radial-gradient(2px 2px at 81% 22%,#fffa,transparent),radial-gradient(1.5px 1.5px at 92% 71%,#fff8,transparent),radial-gradient(1.5px 1.5px at 15% 88%,#fff8,transparent),radial-gradient(2px 2px at 55% 82%,#fff9,transparent)}
+#app{position:relative;max-width:1100px;margin:0 auto;padding:16px}
+h1{margin:0 0 10px;font-size:26px;font-weight:800;letter-spacing:-.01em}h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#a78bfa}
+.panel{background:rgba(22,13,56,.72);border:1px solid rgba(139,92,246,.4);border-radius:18px;padding:16px;backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.35);margin-bottom:14px}
+.layout{display:grid;grid-template-columns:1fr 290px;gap:16px;align-items:start}
+@media(max-width:820px){.layout{grid-template-columns:1fr}}
+button{font:inherit;font-weight:600;color:#fff;background:rgba(139,92,246,.25);border:1px solid rgba(139,92,246,.6);border-radius:12px;padding:9px 14px;cursor:pointer;transition:transform .1s,box-shadow .15s}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 0 16px rgba(167,139,250,.5)}button:disabled{opacity:.4;cursor:default}
+button.p{background:linear-gradient(135deg,#8b5cf6,#ec4899);border:0}button.ok{background:#16a34a;border:0}button.no{background:#e11d48;border:0}
+input,textarea,select{font:inherit;width:100%;color:#fff;background:rgba(7,4,26,.7);border:2px solid rgba(139,92,246,.4);border-radius:12px;padding:10px}
+input:focus,textarea:focus,select:focus{outline:0;border-color:#22e5ff;box-shadow:0 0 0 3px rgba(34,229,255,.2)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.row>input{flex:1 1 120px;min-width:100px}
+.mut{color:#a9a6d6;font-size:14px}.hidden{display:none!important}
+.timer{text-align:center;font-size:64px;font-weight:800;color:#22e5ff;text-shadow:0 0 22px #22e5ff,0 0 4px #22e5ff;line-height:1.1;margin:4px 0 10px}
+.q{font-size:24px;font-weight:700;text-align:center;margin:6px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tile{display:flex;align-items:center;gap:10px;text-align:left;padding:12px;border-radius:14px;background:rgba(7,4,26,.6);border:2px solid rgba(139,92,246,.45);font-size:17px}
+.tile i{flex:0 0 34px;height:34px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-weight:800;box-shadow:0 0 12px currentColor;color:var(--c);background:var(--c);}
+.tile i b{color:#fff}
+.tile.sel{border-color:#22e5ff;box-shadow:0 0 18px rgba(34,229,255,.6)}
+.tile.good{background:#22ff44;border-color:#aaffbb;color:#021;box-shadow:0 0 28px #22ff44}
+.tile.bad{opacity:.35}
+#buzz{display:block;width:min(100%,360px);height:min(40vh,260px);min-height:160px;margin:14px auto;border-radius:50%;border:0;font-size:40px;font-weight:900;letter-spacing:.06em;background:radial-gradient(circle at 35% 30%,#f0abfc,#a855f7 45%,#6d28d9);box-shadow:0 0 50px #a855f7aa,inset 0 -8px 0 rgba(0,0,0,.25);animation:pl 1.6s ease-in-out infinite}
+#buzz:active:not(:disabled){transform:scale(.96)}#buzz:disabled{animation:none;box-shadow:none;background:#2a2150;color:#7e79b0}
+@keyframes pl{50%{box-shadow:0 0 80px #ec4899cc,inset 0 -8px 0 rgba(0,0,0,.25)}}
+.sb{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(139,92,246,.2)}.sb:last-child{border:0}
+.av{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff}.sb .n{flex:1}.sb b{color:#22e5ff}
+.big{font-size:22px;font-weight:800;color:#f0abfc;text-align:center}
+.tag{display:inline-block;padding:1px 9px;border-radius:7px;background:rgba(139,92,246,.3);font-size:13px}
+.err{color:#fda4af}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/* >>> HIER DEINE FIREBASE-ZUGANGSDATEN EINTRAGEN <<< */
+const firebaseConfig={
+  apiKey:"AIzaSyCzy5B4FuL6_re1GkHLPHbo_pec_ZkEazI",
+  authDomain:"buzzer-game-34ad6.firebaseapp.com",
+  databaseURL:"https://buzzer-game-34ad6-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:"buzzer-game-34ad6",
+  appId:"1:994332122833:web:1f93074cba4b30be4ceff0"
+};
+/* ------------------------------------------------ */
+const $=document.getElementById('app');
+const h=(t,a,...k)=>{const e=document.createElement(t);for(const x in a||{}){if(x==='class')e.className=a[x];else if(x.startsWith('on'))e.addEventListener(x.slice(2),a[x]);else e.setAttribute(x,a[x])}k.flat().forEach(c=>e.append(c instanceof Node?c:document.createTextNode(c==null?'':String(c))));return e};
+const ls={g:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},s:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+if(firebaseConfig.apiKey.startsWith('DEIN')){$.append(h('div',{class:'panel'},h('h1',{},'Firebase noch nicht eingerichtet'),h('p',{},'Trage oben in dieser Datei deine Firebase-Zugangsdaten ein.')));throw new Error('no config')}
+firebase.initializeApp(firebaseConfig);
+const db=firebase.database();
+let uid,off=0,room=null,isHost=false,S={},P={},SC={},view=null,tEl=null,closing=false;
+db.ref('.info/serverTimeOffset').on('value',s=>off=s.val()||0);
+const now=()=>Date.now()+off,R=p=>db.ref('rooms/'+room+'/'+p);
+const COL=['#10b981','#0ea5e9','#ec4899','#f59e0b','#8b5cf6','#ef4444','#14b8a6','#eab308'];
+const colOf=id=>COL[[...id].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length];
+const nm=id=>(P[id]&&P[id].name)||'?';
+const TC=['#10b981','#0ea5e9','#ec4899','#f59e0b'];
+let Q=ls.g('bq-quiz')||{questions:[],pts:1,minus:1,others:0,tsec:0};
+const saveQ=()=>ls.s('bq-quiz',Q);
+const render=()=>view&&view();
+const endsAt=()=>Q.tsec>0?now()+Q.tsec*1000:null;
+
+firebase.auth().signInAnonymously().then(c=>{uid=c.user.uid;const rc=(new URLSearchParams(location.search).get('room')||'').toUpperCase();rc?enter(rc,false):home()}).catch(e=>$.append(h('div',{class:'panel err'},'Anmeldung fehlgeschlagen: '+e.message+' (Ist „Anonym“ in Firebase Authentication aktiviert?)')));
+
+function home(){
+  const hr=ls.g('bq-hostroom');const ci=h('input',{placeholder:'Raumcode',maxlength:6,style:'text-transform:uppercase'});
+  const jb=h('button',{class:'p',onclick:()=>{const c=ci.value.trim().toUpperCase();if(c)enter(c,false)}},'Beitreten');
+  const box=h('div',{class:'panel'},h('h1',{},'🔔 Buzzer-Quiz'),
+    h('h2',{},'Ich bin Moderator'),h('div',{class:'row'},h('button',{class:'p',onclick:newRoom},'Neuen Raum erstellen'),hr?h('button',{onclick:()=>enter(hr,true)},'Raum '+hr+' fortsetzen'):''),
+    h('h2',{style:'margin-top:20px'},'Ich bin Mitspieler'),h('div',{class:'row'},ci,jb));
+  $.replaceChildren(box);
+}
+function newRoom(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=L[Math.floor(Math.random()*L.length)];ls.s('bq-hostroom',c);room=c;R('state').set({host:uid,round:0,status:'closed',q:''}).then(()=>enter(c,true))}
+async function enter(c,host){
+  room=c;const s=await R('state').once('value');
+  if(!s.exists()){$.replaceChildren(h('div',{class:'panel err'},'Raum '+c+' nicht gefunden.'),h('button',{onclick:()=>{history.replaceState(0,'',location.pathname);home()}},'Zurück'));return}
+  isHost=s.val().host===uid;history.replaceState(0,'',location.pathname+'?room='+c);
+  R('state').on('value',x=>{S=x.val()||{};tick();render()});R('players').on('value',x=>{P=x.val()||{};render()});R('scores').on('value',x=>{SC=x.val()||{};render()});
+  isHost?hostView():playerView();
+}
+function tick(){
+  const left=S.status==='open'&&S.endsAt?Math.max(0,Math.ceil((S.endsAt-now())/1000)):null;
+  if(tEl){tEl.textContent=left==null?'':left+'s';tEl.classList.toggle('hidden',left==null)}
+  if(isHost&&S.status==='open'&&S.endsAt&&now()>S.endsAt&&!closing){closing=true;R('state').update({status:'closed'}).then(()=>closing=false)}
+}
+setInterval(tick,250);
+function board(){const ids=Object.keys(P).sort((a,b)=>(SC[b]||0)-(SC[a]||0));return h('div',{class:'panel'},h('h2',{},'Frage '+(S.round||0)+' · Punktestand'),...(ids.length?ids.map(id=>h('div',{class:'sb'},h('div',{class:'av',style:'background:'+colOf(id)},(nm(id)[0]||'?').toUpperCase()),h('span',{class:'n'},nm(id)+(id===uid?' (du)':'')),h('b',{},SC[id]||0))):[h('div',{class:'mut'},'Noch keine Mitspieler.')]))}
+const letters='ABCD';
+const rightAns=(g,q)=>{if(!g||!q||!q.a)return false;const a=q.a.trim().toLowerCase(),i=letters.indexOf(q.a.trim().toUpperCase());return g.trim().toLowerCase()===a||(q.opts&&i>=0&&q.opts[i]&&g===q.opts[i])};
+function tilesEl(opts,selected,onPick,reveal,q){return h('div',{class:'tiles'},opts.map((o,i)=>{const cls='tile'+(selected===o?' sel':'')+(reveal?(rightAns(o,q||{a:reveal,opts})?' good':' bad'):'');return h('button',{class:cls,style:'--c:'+TC[i],onclick:()=>onPick&&onPick(o)},h('i',{},h('b',{},letters[i])),o)}))}
+
+/* ---------------- Spieler ---------------- */
+function playerView(){
+  const ni=h('input',{placeholder:'Dein Name',maxlength:20});ni.value=ls.g('bq-name')||'';
+  const join=()=>{const n=ni.value.trim();if(!n)return;ls.s('bq-name',n);R('players/'+uid).update({name:n})};
+  ni.onkeydown=e=>{if(e.key==='Enter')join()};
+  const jBox=h('div',{class:'panel'},h('h1',{},'Raum '+room),h('h2',{},'Wie heißt du?'),h('div',{class:'row'},ni,h('button',{class:'p',onclick:join},'Los!')));
+  tEl=h('div',{class:'timer hidden'});const qt=h('div',{class:'q'}),st=h('div',{class:'mut',style:'text-align:center'}),rv=h('div',{class:'big'}),tl=h('div');
+  const buzz=h('button',{id:'buzz'},'BUZZ');
+  buzz.onclick=()=>{if(buzz.disabled)return;buzz.disabled=true;R('state').transaction(s=>{if(s&&s.status==='open'&&!s.winner&&!s.opts&&!(s.excluded&&s.excluded[uid])){s.winner=uid;s.status='locked';return s}})};
+  document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|TEXTAREA|BUTTON/.test((document.activeElement||{}).tagName||'')){e.preventDefault();buzz.click()}});
+  const gi=h('input',{placeholder:'Deine Antwort / Schätzung …'}),gs=h('div',{class:'mut'});
+  const send=()=>{const v=gi.value.trim().slice(0,200);if(!v||!S.qid)return;R('players/'+uid).update({guess:v,guessQ:S.qid});gs.textContent='Gesendet: '+v};
+  gi.onkeydown=e=>{if(e.key==='Enter')send()};
+  let dt;gi.oninput=()=>{clearTimeout(dt);dt=setTimeout(()=>{if(me()&&S.qid&&S.status==='open')R('players/'+uid).update({guess:gi.value.trim().slice(0,200),guessQ:S.qid})},500)};
+  const gBox=h('div',{class:'panel'},h('h2',{},'Antwort eintragen'),h('div',{class:'row'},gi,h('button',{class:'p',onclick:send},'Senden')),gs);
+  const sbHold=h('div'),main=h('div',{},h('div',{class:'panel'},tEl,qt,st,rv,tl),buzz,gBox);
+  $.replaceChildren(h('div',{class:'layout'},h('div',{},jBox,main),sbHold));
+  let lastQ=null;
+  view=()=>{
+    const p=P[uid];jBox.classList.toggle('hidden',!!p);main.classList.toggle('hidden',!p);
+    qt.textContent=S.q||(S.status==='ready'?'Mach dich bereit …':'Warte auf die nächste Frage …');rv.textContent=S.reveal?'Lösung: '+S.reveal:'';
+    if(S.qid!==lastQ){lastQ=S.qid;gi.value=p&&p.guessQ===S.qid?p.guess:'';gs.textContent=''}
+    const excl=S.excluded&&S.excluded[uid];
+    st.textContent=S.status==='open'?(S.opts?'Wähle deine Antwort!':excl?'Du warst schon dran – die anderen sind dran.':'Buzzer frei! (Klick oder Leertaste)'):S.status==='ready'?'Gleich kommt die nächste Frage …':S.status==='locked'?(S.winner===uid?'Du bist dran! Antworte dem Moderator.':nm(S.winner)+' ist dran.'):S.q?'Runde beendet.':'';
+    tl.replaceChildren(S.opts?tilesEl(S.opts,p&&p.guessQ===S.qid?p.guess:null,o=>{if(S.status==='open')R('players/'+uid).update({guess:o,guessQ:S.qid})},S.reveal):'');
+    buzz.classList.toggle('hidden',!!S.opts||!S.q);
+    buzz.disabled=!(S.status==='open'&&!excl);buzz.textContent=S.status==='locked'?(S.winner===uid?'DU!':'GESPERRT'):'BUZZ';
+    sbHold.replaceChildren(board());
+  };render();
+}
+
+/* ---------------- Moderator ---------------- */
+function addScore(id,d){return R('scores/'+id).transaction(v=>(v||0)+d)}
+function startQ(i){const q=Q.questions[i];if(!q)return;return R('state').set({host:uid,round:(S.round||0)+1,qi:i,qid:Date.now().toString(36),q:null,opts:null,status:'ready',winner:null,excluded:null,reveal:null,endsAt:null}).then(()=>{if(Q.auto)release(q)})}
+function release(q){R('state').update({q:q.q,opts:q.opts&&q.opts.length?q.opts:null,status:'open',endsAt:endsAt()})}
+function hostView(){
+  const cur=h('div',{class:'panel'}),listBox=h('div',{class:'panel'}),sbHold=h('div');
+  tEl=h('div',{class:'timer hidden'});
+  const link=location.origin+location.pathname+'?room='+room;
+  const top=h('div',{class:'panel'},h('h1',{},'Moderator · Raum '+room),h('div',{class:'mut'},'Link für deine Freunde:'),h('div',{class:'row'},h('input',{value:link,readonly:'1',onclick:e=>e.target.select()}),h('button',{onclick:e=>{navigator.clipboard&&navigator.clipboard.writeText(link);e.target.textContent='Kopiert ✓'}},'Kopieren')));
+  const nq=h('textarea',{rows:2,placeholder:'Frage'}),na=h('input',{placeholder:'Lösung (bei Optionen: Buchstabe A–D oder Text der richtigen Option)'}),nt=h('textarea',{rows:2,placeholder:'Tipps – einer pro Zeile (nur du siehst sie)'}),no=h('textarea',{rows:3,placeholder:'Antwort-Optionen A–D, eine pro Zeile (optional, sonst Buzzer-Frage)'}),nr=h('textarea',{rows:2,placeholder:'Vorlesetext (optional, wenn du die Frage anders vorlesen willst)'}),ni2=h('textarea',{rows:2,placeholder:'Zusatzinfo (optional, nur du siehst sie)'});
+  const add=h('button',{class:'p',onclick:()=>{const q=nq.value.trim();if(!q)return;const L=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);Q.questions.push({q,a:na.value.trim(),tips:L(nt.value),opts:L(no.value).slice(0,4),read:nr.value.trim(),info:ni2.value.trim()});nq.value=na.value=nt.value=no.value=nr.value=ni2.value='';saveQ();upd()}},'Frage hinzufügen');
+  const imp=h('textarea',{rows:3,placeholder:'Fragen hier einfügen (JSON)'}),impMsg=h('div',{class:'mut'});
+  const impBtn=h('button',{onclick:()=>{try{const a=JSON.parse(imp.value);if(!Array.isArray(a))throw 0;let n=0;a.forEach(x=>{if(x&&x.q){Q.questions.push({q:String(x.q),a:String(x.a||''),tips:(x.tips||[]).map(String),opts:(x.opts||[]).map(String).slice(0,4),read:String(x.read||''),info:String(x.info||'')});n++}});saveQ();imp.value='';impMsg.textContent=n+' Fragen importiert ✓';upd()}catch(e){impMsg.textContent='Das hat nicht geklappt – der Text muss genau so eingefügt werden, wie ich ihn geschickt habe.'}}},'Importieren');
+  const lockSel=h('select',{},h('option',{value:'1'},'Ja – für diese Frage gesperrt'),h('option',{value:'0'},'Nein – darf sofort wieder buzzern'));
+  lockSel.value=Q.lock===false?'0':'1';lockSel.onchange=()=>{Q.lock=lockSel.value==='1';saveQ()};
+  const autoSel=h('select',{},h('option',{value:'0'},'Nein – ich tippe auf „Frage freigeben“'),h('option',{value:'1'},'Ja – sofort für alle sichtbar'));
+  autoSel.value=Q.auto?'1':'0';autoSel.onchange=()=>{Q.auto=autoSel.value==='1';saveQ()};
+  const num=(k,l)=>{const i=h('input',{type:'number',min:0});i.value=Q[k];i.oninput=()=>{Q[k]=+i.value||0;saveQ()};return h('label',{class:'mut'},l,i)};
+  const edit=h('div',{class:'panel'},h('h2',{},'Neue Frage'),nq,h('div',{style:'height:8px'}),na,h('div',{style:'height:8px'}),no,h('div',{style:'height:8px'}),nr,h('div',{style:'height:8px'}),ni2,h('div',{style:'height:8px'}),nt,h('div',{class:'row'},add),
+    h('h2',{style:'margin-top:16px'},'Fragen importieren'),imp,h('div',{class:'row'},impBtn),impMsg,h('h2',{style:'margin-top:16px'},'Punkte & Timer'),num('pts','Richtig: Punkte'),num('minus','Falsch: Minuspunkte für den Buzzer'),num('others','Falsch: Punkte für alle anderen'),num('tsec','Timer pro Frage in Sekunden (0 = aus)'),h('label',{class:'mut'},'Nach falscher Antwort sperren?',lockSel),h('label',{class:'mut'},'Nächste Frage automatisch freigeben?',autoSel));
+  const hostBoard=()=>{
+    const ids=Object.keys(P).sort((a,b)=>(SC[b]||0)-(SC[a]||0));
+    return h('div',{class:'panel'},h('h2',{},'Spieler ('+ids.length+')'),...(ids.length?ids.map(id=>{
+      const ex=S.excluded&&S.excluded[id],g=P[id].guessQ===S.qid&&P[id].guess;
+      return h('div',{style:'padding:8px 0;border-bottom:1px solid rgba(139,92,246,.2)'},
+        h('div',{class:'sb',style:'border:0;padding:0'},h('div',{class:'av',style:'background:'+colOf(id)},(nm(id)[0]||'?').toUpperCase()),
+          h('span',{class:'n'},nm(id)+(S.winner===id&&S.status==='locked'?' 🔔':''),ex?h('span',{class:'tag',style:'margin-left:6px'},'gesperrt'):''),
+          h('button',{style:'padding:4px 10px',onclick:()=>addScore(id,-1)},'−'),h('b',{style:'min-width:24px;text-align:center'},SC[id]||0),h('button',{style:'padding:4px 10px',onclick:()=>addScore(id,1)},'+')),
+        g?h('div',{style:'margin-top:4px'},'✍️ ',h('b',{},g)):'',
+        ex?h('div',{class:'row',style:'margin-top:4px'},h('button',{style:'padding:4px 10px',onclick:()=>R('state/excluded/'+id).remove()},'Entsperren')):'');
+    }):[h('div',{class:'mut'},'Noch keine Mitspieler.')]));
+  };
+  let tips=0,tq=null;
+  const upd=()=>{
+    const q=Q.questions[S.qi];cur.replaceChildren(h('h2',{},'Aktuelle Frage'));cur.append(tEl);
+    const ni=(S.qi==null?-1:S.qi)+1,nxt=Q.questions[ni];
+    if(nxt&&(!q||S.status==='closed'))cur.append(h('button',{class:'p',style:'width:100%;margin-bottom:10px;font-size:18px;padding:12px',onclick:()=>startQ(ni)},(q?'Nächste Frage ':'Erste Frage ')+(Q.auto?'starten':'vorbereiten')+' ▶ (Nr. '+(ni+1)+')'));
+    if(!q)cur.append(h('div',{class:'mut'},'Wähle unten eine Frage aus.'));
+    else{
+      if(tq!==S.qid){tq=S.qid;tips=0}
+      cur.append(h('div',{class:'q'},q.q),h('div',{class:'mut',style:'text-align:center'},q.opts&&q.opts.length?'Multiple Choice':'Buzzer + Textfeld',' · ',h('span',{class:'tag'},{ready:'noch nicht freigegeben',open:'offen',locked:'gesperrt',closed:'beendet'}[S.status]||'')));
+      if(q.read)cur.append(h('div',{class:'panel',style:'margin:10px 0 0;border-color:#22e5ff'},h('b',{},'🎤 Vorlesen: '),q.read));
+      if(q.opts&&q.opts.length)cur.append(tilesEl(q.opts,null,null,S.reveal,q));
+      if(q.info)cur.append(h('div',{class:'panel',style:'margin:10px 0 0'},h('b',{},'ℹ️ Zusatzinfo: '),q.info));
+      if(q){cur.append(h('div',{style:'margin-top:10px'},h('b',{},'Lösung: '),q.a||'–'));
+        const tp=q.tips||[];tp.slice(0,tips).forEach((t,i)=>cur.append(h('div',{class:'mut'},'Tipp '+(i+1)+': '+t)));
+        if(tips<tp.length)cur.append(h('button',{style:'margin-top:6px',onclick:()=>{tips++;upd()}},'Tipp '+(tips+1)+' anzeigen (nur du)'))}
+      if(S.status==='locked'&&S.winner)cur.append(h('div',{class:'big',style:'margin-top:10px'},nm(S.winner)+' hat gebuzzert!'),h('div',{class:'row',style:'justify-content:center'},
+        h('button',{class:'ok',onclick:()=>{addScore(S.winner,Q.pts);R('state').update({status:'closed'})}},'Richtig (+'+Q.pts+')'),
+        h('button',{class:'no',onclick:()=>{const w=S.winner;addScore(w,-Math.abs(Q.minus));if(+Q.others)Object.keys(P).forEach(id=>id!==w&&addScore(id,+Q.others));const u={round:S.round+1,status:'open',winner:null,endsAt:endsAt()};if(Q.lock!==false)u['excluded/'+w]=true;R('state').update(u)}},'Falsch'+(Q.minus?' (−'+Q.minus+')':'')),
+        h('button',{onclick:()=>R('state').update({round:S.round+1,status:'open',winner:null,endsAt:endsAt()})},'↺ Fehl-Buzz: neu freigeben')));
+      const gs=Object.keys(P).filter(id=>P[id].guessQ===S.qid&&P[id].guess);
+      cur.append(h('h2',{style:'margin-top:14px'},'Eingaben ('+gs.length+'/'+Object.keys(P).length+')'));
+      gs.forEach(id=>cur.append(h('div',{class:'sb'},h('span',{class:'n'},nm(id)+': ',h('b',{},P[id].guess)),h('button',{onclick:()=>addScore(id,+Q.pts)},'+'+Q.pts))));
+      const r=h('div',{class:'row'});
+      if(S.status==='ready')r.append(h('button',{class:'p',style:'font-size:18px;padding:12px 18px',onclick:()=>release(q)},'▶ Frage freigeben'));
+      if(S.status!=='closed'&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({status:'closed'})},'Runde beenden'));
+      if(!S.opts&&S.status!=='open'&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({round:S.round+1,status:'open',winner:null,excluded:null,endsAt:endsAt()})},'Alle entsperren & Buzzer freigeben'));
+      if(S.opts&&q)r.append(h('button',{class:'p',onclick:()=>{gs.forEach(id=>rightAns(P[id].guess,q)&&addScore(id,+Q.pts));R('state').update({status:'closed',reveal:q.a})}},'Auswerten (+'+Q.pts+' für Richtige)'));
+      if(q&&S.status!=='ready')r.append(h('button',{onclick:()=>R('state').update({reveal:(S.opts&&q.opts[letters.indexOf(q.a.trim().toUpperCase())])||q.a||'–'})},'Lösung für alle zeigen'));
+      cur.append(r);
+    }
+    const clr=h('button',{onclick:e=>{if(e.target.dataset.s!=='1'){e.target.dataset.s='1';e.target.textContent='Wirklich ALLE Fragen löschen?';return}Q.questions=[];saveQ();upd()}},'Alle Fragen löschen');
+    listBox.replaceChildren(h('h2',{},'Fragen ('+Q.questions.length+')'),h('div',{class:'row',style:'margin:0 0 8px'},clr),...Q.questions.map((x,i)=>h('div',{class:'sb'},h('span',{class:'n'},(i+1)+'. '+x.q+' ',h('span',{class:'tag'},x.opts&&x.opts.length?'MC':'Buzz')),h('button',{class:'p',onclick:()=>startQ(i)},'Vorbereiten'),h('button',{onclick:()=>{Q.questions.splice(i,1);saveQ();upd()}},'✕'))));
+    const rs=h('button',{onclick:e=>{if(e.target.dataset.s!=='1'){e.target.dataset.s='1';e.target.textContent='Wirklich alle Punkte löschen?';return}R('scores').remove();e.target.dataset.s='';e.target.textContent='Punkte zurücksetzen'}},'Punkte zurücksetzen');
+    sbHold.replaceChildren(hostBoard(),h('div',{class:'row'},rs));tick();
+  };
+  view=upd;
+  let gm=ls.g('bq-gm')===true;
+  const gmBtn=h('button',{class:'p',style:'width:100%'},'');
+  const applyGm=()=>{edit.classList.toggle('hidden',gm);gmBtn.textContent=gm?'⚙️ Einrichtung wieder anzeigen':'🎮 Spielmodus starten (Einrichtung ausblenden)'};
+  gmBtn.onclick=()=>{gm=!gm;ls.s('bq-gm',gm);applyGm();window.scrollTo(0,0)};
+  applyGm();
+  $.replaceChildren(h('div',{class:'layout'},h('div',{},top,h('div',{style:'margin:0 0 14px'},gmBtn),cur,listBox,edit),sbHold));upd();
+}
+</script>
+</body>
+</html>
