@@ -116,6 +116,10 @@ details>summary{cursor:pointer;font-weight:700}
 @media(max-width:1080px){.play,.pgrid{grid-template-columns:1fr}.flt{grid-template-columns:1fr 1fr}.flt>:first-child{grid-column:1/-1}}
 @media(max-width:620px){.wrap{padding:10px 10px 30px}.panel{padding:13px}.stage{padding:15px 14px}.tile{min-height:56px;font-size:16px;padding:9px 10px;gap:9px}.tile i{width:30px;height:30px}#buzz{width:min(62vw,250px)}.tm{width:66px;height:66px}.tm b{font-size:25px}.qr{flex-wrap:wrap}.qr .t{order:-1;flex-basis:75%}.logo{font-size:20px}.top{gap:6px 8px}.pt button.s{padding:5px 6px}.pt .logo{font-size:17px}.pt button.ic{padding:5px}.jbs{gap:6px}.jb{font-size:13px}.jb small{font-size:11px}kbd{display:none}.acts button.xl{flex:1}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
+
+#buzz:disabled{pointer-events:none}
+.rea{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;padding:7px 0;border-top:1px solid var(--ln)}
+.ptb{display:flex;flex-wrap:wrap;gap:12px 22px;margin-top:16px}.pt1>span{display:block;margin-bottom:4px}.pt1 input{width:74px;text-align:center;font-size:20px;font-weight:800;padding:6px 4px}
 </style>
 </head>
 <body>
@@ -178,7 +182,7 @@ let Q=ls.g('bq-quiz')||{questions:[],pts:1,minus:1,others:0,tsec:0};
 (function migrate(){
   if(!Array.isArray(Q.questions))Q.questions=[];
   if(!Q.v)try{if(Q.questions.length)localStorage.setItem('bq-quiz-sicherung',JSON.stringify(Q))}catch(e){}
-  Q=Object.assign({pts:1,minus:1,others:0,tsec:0,tadd:15,sets:[],cats:[],step:1},Q);
+  Q=Object.assign({pts:1,minus:1,others:0,tsec:0,ptsN:false,tadd:15,sets:[],cats:[],step:1},Q);
   Q.rand=Object.assign({on:false,cats:[],again:false},Q.rand);Q.start=Object.assign({ff:1,time:1,shield:1,double:1,tip:1,again:1},Q.start);
   Q.questions.forEach(normQ);if(!Array.isArray(Q.act))Q.act=Q.set?[Q.set]:[];delete Q.set;Q.v=2;try{localStorage.setItem('bq-quiz',JSON.stringify(Q))}catch(e){}
 })();
@@ -250,6 +254,13 @@ function phase(){const s=S();if(s.status==='ended')return'ended';if(!s.qid)retur
 const winner=()=>phase()==='locked'?BZ().uid:null;
 /* Der Buzzer ist immer frei. Außerhalb einer Buzzer-Frage ist ein Druck nur ein Signal und löst sich nach 4 Sekunden von selbst. */
 const signal=()=>{const p=phase();return p!=='locked'&&p!=='ended'&&BZ()?BZ().uid:null};
+/* Reaktionsuhr auf dem Gerät des Spielers: läuft ab dem Moment, in dem die Frage bei ihm erscheint,
+   und steht still, solange jemand anderes dran ist. So zählt die Internetverbindung nicht mit. */
+let rc={},bzSeen=0;
+function clock(){const s=S(),p=performance.now(),k=s.qid+'/'+s.status;if(rc.on)rc.acc+=p-rc.t;if(k!==rc.k){rc.acc=rc.k===undefined&&s.status==='open'&&s.openAt?Math.max(0,now()-s.openAt):0;rc.k=k}rc.on=s.type==='bz'&&(s.status==='open'||s.status==='ready')&&!BZ();rc.t=p}
+/* Reihenfolge und Zeiten der laufenden Runde. Wer knapp zu spät drückt, bekommt die Zeit des Ersten plus Abstand. */
+function times(){const b=BZ(),s=S();if(!b)return[];const ok=typeof b.ms==='number'&&b.ms>=0&&b.ms<36e5,base=ok?b.ms:s.openAt&&b.at>=s.openAt?b.at-s.openAt:null,t=(D.tries||{})['r'+s.round]||{};
+  return[{id:b.uid,ms:base,d:0},...Object.keys(t).filter(i=>i!==b.uid&&P()[i]).map(i=>{const d=Math.max(1,t[i]-b.at);return{id:i,d,ms:base==null?null:base+d}}).sort((x,y)=>x.d-y.d)]}
 const PHN={lobby:'Wartet auf Start',ready:'Gleich geht es los',open:'Läuft',locked:'Gebuzzert',closed:'Frage beendet',ended:'Spiel beendet'};
 const left=()=>S().endsAt&&phase()==='open'?Math.max(0,S().endsAt-now()):null;
 /* Gleiche Punktzahl = gleicher Rang */
@@ -268,7 +279,7 @@ function count(e){const to=+e.dataset.cnt;if(e._to===to)return;const from=e._v==
 
 const PUB=['state','players','presence','config','scores','stats','teams','teamOf','jokers','buzz','answered','media','fx'],HOSTP=['notes','answers','tries','jokerReq','teamlog'];
 function on(ref,cb){const f=ref.on('value',s=>cb(s.val()),()=>{});subs.push(()=>ref.off('value',f))}
-function leave(){subs.forEach(f=>f());subs=[];clearInterval(beat);beat=null;if(room&&uid&&P()[uid])R('presence/'+uid).set({on:false,at:TS()}).catch(()=>{});room=null;isHost=false;D={};mine={};note={t:'',l:false};modal=null;loaded={};delta={};moved={};rulesOld=false;used.clear();undoSt=[];confOff();music()}
+function leave(){subs.forEach(f=>f());subs=[];clearInterval(beat);beat=null;if(room&&uid&&P()[uid])R('presence/'+uid).set({on:false,at:TS()}).catch(()=>{});room=null;isHost=false;D={};mine={};note={t:'',l:false};modal=null;loaded={};delta={};moved={};rulesOld=false;used.clear();undoSt=[];rc={};confOff();music()}
 function goHome(){leave();history.replaceState(0,'',location.pathname);view=homeView;render()}
 async function enter(c){
   leave();c=c.trim().toUpperCase();if(!/^[A-Z0-9]{2,8}$/.test(c)){homeErr='Bitte gib einen gültigen Raumcode ein.';return goHome()}
@@ -286,6 +297,7 @@ async function enter(c){
 function hello(){if(!room||!uid||(!isHost&&!P()[uid]))return;const p=R('presence/'+uid);p.onDisconnect().set({on:false,at:TS()}).catch(()=>{});p.set({on:true,at:TS()}).catch(()=>{})}
 function data(k,v){
   const old=D[k],first=!loaded[k];loaded[k]=true;D[k]=v;
+  if(k==='state'||k==='buzz')clock();if(k==='buzz'&&BZ()&&!(old||{})['r'+S().round])bzSeen=performance.now();
   if(k==='state')onState(old||{},v,first);
   if(k==='players'&&!isHost&&!first){const w=old&&old[uid],i=v&&v[uid];if(w&&!i)gone=true;if(!w&&i){gone=false;hello()}}
   if(k==='players'&&!isHost&&first&&v&&v[uid])hello();
@@ -384,22 +396,26 @@ async function release(){
   const img=x.img&&okImg(IMG[x.img])?IMG[x.img]:null;
   if(await commit('frei_'+s.qid,inc,Object.assign({'state/q':x.q,'state/type':ty,'state/opts':ty==='mc'?x.opts:null,'state/tipN':x.tips.length||null,media:img?{qid:s.qid,src:img}:null},timing()))){x.done=true;saveQ();render()}
 }
-function duel(inc,set){const r='r'+S().round,b=BZ(),t=(D.tries||{})[r]||{},open=S().openAt;if(!b)return;const sp=(id,at)=>{const ms=Math.round(at-open);if(!(open&&ms>=0))return;add(inc,'stats/'+id+'/ms',ms);add(inc,'stats/'+id+'/n',1);const best=((D.stats||{})[id]||{}).best;if(best==null||ms<best)set['stats/'+id+'/best']=ms};
-  add(inc,'stats/'+b.uid+'/won',1);sp(b.uid,b.at);for(const id in t)if(id!==b.uid&&P()[id]){add(inc,'stats/'+id+'/lost',1);sp(id,t[id])}}
+function duel(inc,set){const s=S(),e=s.status==='ready',l=times();l.forEach((x,i)=>{const p='stats/'+x.id+'/';add(inc,p+(i?'lost':'won'),1);if(x.ms==null)return;set[p+'h/r'+s.round]={n:s.nr||0,ms:x.ms,p:i+1,e:e||null};if(e)return;
+  add(inc,p+'rms',x.ms);add(inc,p+'rn',1);const b=((D.stats||{})[x.id]||{}).rb;if(b==null||x.ms<b)set[p+'rb']=x.ms})}
+/* Punkte der aktuellen Frage: Vorgabe aus den Einstellungen, für jede Frage einzeln änderbar */
+let pv={};const nOn=()=>Math.max(1,Object.keys(P()).filter(isOn).length);
+const ptOf=k=>pv.q===S().qid&&pv[k]!=null?pv[k]:k==='pts'&&Q.ptsN?nOn():Math.abs(+Q[k]||0);
+const setPt=(k,n)=>{if(pv.q!==S().qid)pv={q:S().qid};pv[k]=clamp(Math.round(+n||0),0,9999);render()};
 const dbl=id=>!!(((D.jokers||{})[id]||{}).act||{}).double,shl=id=>!!(((D.jokers||{})[id]||{}).act||{}).shield;
 /* Punkte für Gewinner: automatisch gutschreiben oder als Vorschlag für den Moderator bereitlegen */
-function reward(ids,inc,set){const aw=Object.assign({},S().award);let nw=0;ids.forEach(id=>{const n=(+Q.pts||0)*(dbl(id)?2:1);if(dbl(id))set['jokers/'+id+'/act/double']=null;if(Q.autoPts)addPts(inc,id,n);else if(n){aw[id]=(aw[id]||0)+n;nw=1}});if(nw){set['state/award']=aw;set['state/awid']=rid()}}
-async function doRight(){const w=winner(),s=S();if(!w)return;const inc={},set={...shut(),'state/note':'Richtig: '+nm(w)+(dbl(w)?' (Doppelpunkte!)':'')};add(inc,'stats/'+w+'/right',1);duel(inc,set);reward([w],inc,set);set.fx=fxv('right',w);const x=curQ();if(s.status==='ready'&&x){set['state/q']=x.q;Object.keys(P()).filter(isOn).forEach(id=>add(inc,'stats/'+id+'/played',1));x.done=true;saveQ()}await commit('urteil_'+s.qid+'_'+s.round,inc,set,'„Richtig“ für '+nm(w))}
+function reward(ids,inc,set,go){const aw=Object.assign({},S().award);let nw=0;ids.forEach(id=>{const n=ptOf('pts')*(dbl(id)?2:1);if(dbl(id))set['jokers/'+id+'/act/double']=null;if(go||Q.autoPts)addPts(inc,id,n);else if(n){aw[id]=(aw[id]||0)+n;nw=1}});if(nw){set['state/award']=aw;set['state/awid']=rid()}}
+async function doRight(){const w=winner(),s=S();if(!w)return;const inc={},set={...shut(),'state/note':'Richtig: '+nm(w)+(dbl(w)?' (Doppelpunkte!)':'')};add(inc,'stats/'+w+'/right',1);duel(inc,set);reward([w],inc,set,true);set.fx=fxv('right',w);const x=curQ();if(s.status==='ready'&&x){set['state/q']=x.q;Object.keys(P()).filter(isOn).forEach(id=>add(inc,'stats/'+id+'/played',1));x.done=true;saveQ()}await commit('urteil_'+s.qid+'_'+s.round,inc,set,'„Richtig“ für '+nm(w))}
 async function doWrong(){
-  const w=winner(),s=S();if(!w)return;const inc={},set={},m=Math.abs(+Q.minus||0),sh=shl(w)&&m>0;add(inc,'stats/'+w+'/wrong',1);duel(inc,set);
-  if(sh)set['jokers/'+w+'/act/shield']=null;else if(m){if(Q.autoPts)addPts(inc,w,-m);else{set['state/award/'+w]=((s.award||{})[w]||0)-m;set['state/awid']=rid()}}
-  if(Q.autoPts&&+Q.others){if(teamsOn()&&tOf(w))Object.keys(TM()).filter(t=>t!==tOf(w)).forEach(t=>add(inc,'teams/'+t+'/score',+Q.others));else Object.keys(P()).filter(id=>id!==w).forEach(id=>addPts(inc,id,+Q.others))}
+  const w=winner(),s=S();if(!w)return;const inc={},set={},m=ptOf('minus'),ot=ptOf('others'),sh=shl(w)&&m>0;add(inc,'stats/'+w+'/wrong',1);duel(inc,set);
+  if(sh)set['jokers/'+w+'/act/shield']=null;else addPts(inc,w,-m);
+  if(ot){if(teamsOn()&&tOf(w))Object.keys(TM()).filter(t=>t!==tOf(w)).forEach(t=>add(inc,'teams/'+t+'/score',ot));else Object.keys(P()).filter(id=>id!==w&&isOn(id)).forEach(id=>addPts(inc,id,ot))}
   Object.assign(set,goOn(),{'state/round':s.round+1});const ag=Q.lock!==false&&!!(((D.jokers||{})[w]||{}).act||{}).again&&!muted(w);if(ag)set['jokers/'+w+'/act/again']=null;else if(Q.lock!==false)set['state/excluded/'+w]=true;set.fx=fxv(sh?'shield':'wrong',w,{again:ag});
   await commit('urteil_'+s.qid+'_'+s.round,inc,set,'„Falsch“ für '+nm(w))}
 /* Fehl-Buzz ohne Punktabzug, aber der Spieler ist für diese Frage raus */
 const nerv=()=>{const w=winner(),s=S();if(w)return commit('neu_'+s.qid+'_'+s.round,{},Object.assign(goOn(),{'state/round':s.round+1,['state/excluded/'+w]:true}))};
 const reopen=all=>{const s=S(),set=Object.assign(all?timing():goOn(),{'state/round':s.round+1});if(all){set['state/excluded']=muteEx();set['state/note']=null;set['state/reveal']=null;set['state/results']=null}return commit('neu_'+s.qid+'_'+s.round,{},set)};
-const closeQ=()=>commit('ende_'+S().qid+'_'+S().round,{},shut());
+const closeQ=()=>{const inc={},set=shut();if(winner())duel(inc,set);return commit('ende_'+S().qid+'_'+S().round,inc,set)};
 const reveal=()=>{const x=curQ();return x&&commit(null,{},{'state/reveal':solOf(x)})};
 const answers=()=>{const x=curQ(),a=(D.answers||{})[S().qid]||{},t=x&&typeOf(x),sol=x&&parseNum(x.a),ci=x&&t==='mc'?corrIdx(x):-1;
   return Object.keys(a).filter(id=>P()[id]&&a[id].t).map(id=>{const o={id,t:String(a[id].t),s:!!a[id].s};if(t==='est'&&sol!=null){const g=guessNum(o.t,x.a);if(g!=null)o.d=Math.round(Math.abs(g-sol)*1000)/1000}if(t==='mc')o.ok=ci>=0&&o.t===x.opts[ci];return o}).sort((p,q)=>(p.d==null?Infinity:p.d)-(q.d==null?Infinity:q.d)||0)};
@@ -510,10 +526,15 @@ document.addEventListener('focusin',e=>{const t=tipEl(e);if(t&&t.matches(':focus
 document.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;const t=tipEl(e);hideTip();if(t){const s=t;setTimeout(()=>{if(s.isConnected){showTip(s);tipT=setTimeout(hideTip,5000)}},60)}});
 document.addEventListener('scroll',()=>hideTip(),true);document.addEventListener('pointerleave',()=>hideTip());
 /* Statistik */
-const st=id=>{const s=(D.stats||{})[id]||{},g=k=>+s[k]||0,r=g('right'),w=g('wrong');return{r,w,won:g('won'),lost:g('lost'),avg:g('n')?g('ms')/g('n')/1000:null,best:s.best!=null?s.best/1000:null,quote:r+w?Math.round(r/(r+w)*100):null,pl:g('played'),gain:g('gain'),loss:g('loss'),jk:JT.reduce((a,t)=>a+jUsed(id,t),0)}};
+const st=id=>{const s=(D.stats||{})[id]||{},g=k=>+s[k]||0,r=g('right'),w=g('wrong');return{r,w,won:g('won'),lost:g('lost'),avg:g('rn')?g('rms')/g('rn')/1000:null,best:s.rb!=null?s.rb/1000:null,last:lastMs(s.h),quote:r+w?Math.round(r/(r+w)*100):null,pl:g('played'),gain:g('gain'),loss:g('loss'),jk:JT.reduce((a,t)=>a+jUsed(id,t),0)}};
+const lastMs=h=>{const l=Object.keys(h||{}).filter(k=>!h[k].e).sort((a,b)=>+b.slice(1)-+a.slice(1));return l.length?h[l[0]].ms/1000:null};
 const sek=n=>n==null?'–':n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' s';
-const stats=()=>{const ids=rankP();if(!ids.length)return h('p',{class:'mu'},'Noch keine Mitspieler.');return h('div',{class:'tw'},h('table',{},h('thead',{},h('tr',{},['Spieler','Punkte','Richtig','Falsch','Quote','Buzzer gewonnen','Buzzer verloren','Ø Buzzerzeit','Gespielte Fragen','Punkte erhalten','Punkte verloren','Joker benutzt'].map(t=>h('th',{},t)))),h('tbody',{},ids.map(({id})=>{const s=st(id);return h('tr',{'data-k':id},[nm(id),fmt(sc(id)),s.r,s.w,s.quote==null?'–':s.quote+' %',s.won,s.lost,sek(s.avg),s.pl,fmt(s.gain),fmt(s.loss),s.jk].map(v=>h('td',{},String(v))))}))))};
-const totals=()=>{const l=Object.keys(P()).map(id=>({id,...st(id)})),sum=k=>l.reduce((a,x)=>a+x[k],0),r=sum('r'),w=sum('w'),f=l.filter(x=>x.best!=null).sort((a,b)=>a.best-b.best)[0];return h('div',{class:'kp'},[['Fragen gespielt',S().nr||0],['Richtige Antworten',r],['Falsche Antworten',w],['Erfolgsquote',r+w?Math.round(r/(r+w)*100)+' %':'–'],['Gewertete Buzzer',sum('won')],['Schnellster Buzzer',f?sek(f.best):'–',f?nm(f.id):''],['Joker benutzt',sum('jk')]].map(([t,v,x])=>h('div',{},h('span',{class:'mu sm'},t),h('b',{},String(v)),x||'')))};
+/* Alle Buzzer-Runden einzeln, neueste zuerst */
+const reacts=()=>{const R0={};for(const id in P()){const l=((D.stats||{})[id]||{}).h||{};for(const k in l)(R0[k]=R0[k]||[]).push({id,...l[k]})}const ks=Object.keys(R0).sort((a,b)=>+b.slice(1)-+a.slice(1)).slice(0,60);
+  return h('div',{style:'margin-top:20px','data-k':'rea'},h('h3',{style:'margin-bottom:6px'},'Reaktionszeiten pro Frage'),h('p',{class:'mu sm',style:'margin-bottom:8px'},'Gemessen wird ab dem Moment, in dem die Frage beim Spieler erscheint. Solange jemand anderes dran ist, steht die Uhr.'),ks.length?ks.map(k=>{const l=R0[k].sort((a,b)=>a.p-b.p);return h('div',{class:'rea','data-k':k},h('span',{class:'mu'},'Frage '+l[0].n),l.map(x=>h('span',{},x.p+'. '+nm(x.id)+' ',h('b',{},sek(x.ms/1000)))),l[0].e?h('span',{class:'tag',title:'Vor der Freigabe gebuzzert. Gemessen ab dem Laden der Frage, zählt nicht im Durchschnitt.'},'beim Vorlesen'):'')}):h('p',{class:'mu'},'Noch hat niemand gebuzzert.'))};
+const stats=()=>h('div',{},statT(),reacts());
+const statT=()=>{const ids=rankP();if(!ids.length)return h('p',{class:'mu'},'Noch keine Mitspieler.');return h('div',{class:'tw'},h('table',{},h('thead',{},h('tr',{},['Spieler','Punkte','Richtig','Falsch','Quote','Buzzer gewonnen','Buzzer verloren','Letzte Reaktion','Schnellste Reaktion','Ø Reaktion','Gespielte Fragen','Punkte erhalten','Punkte verloren','Joker benutzt'].map(t=>h('th',{},t)))),h('tbody',{},ids.map(({id})=>{const s=st(id);return h('tr',{'data-k':id},[nm(id),fmt(sc(id)),s.r,s.w,s.quote==null?'–':s.quote+' %',s.won,s.lost,sek(s.last),sek(s.best),sek(s.avg),s.pl,fmt(s.gain),fmt(s.loss),s.jk].map(v=>h('td',{},String(v))))}))))};
+const totals=()=>{const l=Object.keys(P()).map(id=>({id,...st(id)})),sum=k=>l.reduce((a,x)=>a+x[k],0),r=sum('r'),w=sum('w'),f=l.filter(x=>x.best!=null).sort((a,b)=>a.best-b.best)[0];return h('div',{class:'kp'},[['Fragen gespielt',S().nr||0],['Richtige Antworten',r],['Falsche Antworten',w],['Erfolgsquote',r+w?Math.round(r/(r+w)*100)+' %':'–'],['Gewertete Buzzer',sum('won')],['Schnellste Reaktion',f?sek(f.best):'–',f?nm(f.id):''],['Joker benutzt',sum('jk')]].map(([t,v,x])=>h('div',{},h('span',{class:'mu sm'},t),h('b',{},String(v)),x||'')))};
 /* Siegerehrung */
 function podium(){
   const T=teamsOn()&&Object.keys(TM()).length>0,l=T?rankT():rankP(),name=x=>T?TM()[x.id].name:nm(x.id),col=x=>T?tCol(x.id):colOf(x.id),top=l.filter(x=>x.r===1),none=!l.length||!l.some(x=>x.s!==0);
@@ -549,8 +570,10 @@ const typeNote=v=>{note.t=v;note.l=false;clearTimeout(dt);dt=setTimeout(pushNote
 function lockNote(on){const i=document.getElementById('ans');if(on){note.t=i?i.value:note.t;if(!note.t.trim()){toast('Tipp zuerst etwas ein.',1);return i&&i.focus()}note.l=true;if(i)i.blur()}else note.l=false;pushNote();if(!on&&i)setTimeout(()=>{i.focus();i.setSelectionRange(i.value.length,i.value.length)},30)}
 function flush(){if(!isHost&&dt)pushNote()}
 /* Buzzer: Die Datenbank nimmt pro Runde nur den ersten Eintrag an. */
-function buzz(){const s=S(),k=s.qid+'_'+s.round;if(phase()==='ended'||BZ()||myBuzz===k||(s.excluded||{})[uid]||!P()[uid]||left()===0)return;myBuzz=k;const r='r'+s.round;
-  R('tries/'+r+'/'+uid).set(TS()).catch(()=>{});R('buzz/'+r).transaction(v=>v===null?{uid,at:TS()}:undefined,()=>{},false).catch(()=>{});render();setTimeout(()=>{if(myBuzz===k&&!BZ()){myBuzz='';render()}},2500)}
+function late(){if(phase()!=='locked'||winner()===uid||isHost||!P()[uid]||(S().excluded||{})[uid]||performance.now()-bzSeen>2000)return;const k='r'+S().round;if(lateK===k)return;lateK=k;R('tries/'+k+'/'+uid).set(TS()).catch(()=>{})}
+let lateK='';
+function buzz(){late();const s=S(),k=s.qid+'_'+s.round;if(phase()==='ended'||BZ()||myBuzz===k||(s.excluded||{})[uid]||!P()[uid]||left()===0)return;myBuzz=k;clock();const r='r'+s.round,ms=s.type==='bz'&&rc.on?Math.round(rc.acc):null;lateK=r;
+  R('tries/'+r+'/'+uid).set(TS()).catch(()=>{});R('buzz/'+r).transaction(v=>v===null?{uid,at:TS(),ms}:undefined,()=>{},false).catch(()=>{});render();setTimeout(()=>{if(myBuzz===k&&!BZ()){myBuzz='';render()}},2500)}
 async function join(){const i=document.getElementById('nme'),n=i.value.trim().slice(0,20);if(!n)return i.focus();if(Object.keys(P()).some(id=>id!==uid&&nm(id).toLowerCase()===n.toLowerCase()))return toast('Den Namen gibt es schon. Bitte nimm einen anderen.',1);ls.s('bq-name',n);try{await R('players/'+uid).set({name:n,at:TS()});hello()}catch(e){toast('Beitreten hat nicht geklappt.',1)}}
 function playerView(){
   if(!D.state)return h('div',{class:'wrap'},'Lädt …');const s=S(),ph=phase(),me=P()[uid],w=winner(),ex=(s.excluded||{})[uid],host=(D.presence||{})[s.host];
@@ -565,9 +588,9 @@ function playerView(){
     h('div',{class:'q','data-k':'q'+(shown?s.qid:ph)},shown?s.q:ph==='lobby'?'Willkommen, '+nm(uid)+'!':'Mach dich bereit …'),media(),s.bonus&&ph==='open'?h('div',{class:'box a'},h('b',{},'Zeitjoker: +'+s.bonus+' Sekunden')):'',
     myTip?h('div',{class:'box','data-k':'mt',style:'border-color:#ffe45e'},h('b',{},'Dein Tipp: '),myTip,h('span',{class:'mu sm'},'  (nur du siehst ihn)')):'',
     s.opts?tiles(s.opts,{k:s.qid,sel:mine.t,good:s.reveal||null,hide:hid,pick:ph==='open'&&(left()==null||left()>0)?t=>{if(mine.t!==t)send(t,true)}:null}):'',
-    ph==='locked'?h('div',{class:'who','data-k':'w'+s.round},msg):msg?h('p',{style:'font-size:18px;margin-top:12px'},msg):'',sg?h('div',{class:'box m','data-k':'sg'},h('b',{},sg===uid?'Du hast gebuzzert.':nm(sg)+' hat gebuzzert.')):'',s.reveal?h('div',{class:'box g'},'Lösung: ',h('b',{},s.reveal)):'',s.note?h('div',{class:'box'},s.note):'',results(),
+    ph==='locked'?[h('div',{class:'who','data-k':'w'+s.round},msg),BZ().ms!=null?h('p',{class:'mu','data-k':'rt'},'Reaktionszeit: '+sek(BZ().ms/1000)):'']:msg?h('p',{style:'font-size:18px;margin-top:12px'},msg):'',sg?h('div',{class:'box m','data-k':'sg'},h('b',{},sg===uid?'Du hast gebuzzert.':nm(sg)+' hat gebuzzert.')):'',s.reveal?h('div',{class:'box g'},'Lösung: ',h('b',{},s.reveal)):'',s.note?h('div',{class:'box'},s.note):'',results(),
     ph==='open'&&ty!=='bz'?h('p',{class:'mu sm',style:'margin-top:10px'},Object.keys(ans).filter(i=>P()[i]).length+' von '+Object.keys(P()).length+' haben geantwortet'):'');
-  const bz=h('div',{class:'bzw'+(small?' mini':''),'data-k':'bz'},h('button',{id:'buzz',type:'button',class:(bw===uid?'you':'')+(myBuzz===s.qid+'_'+s.round&&!bw?' dn':''),disabled:!!bw||!!ex||left()===0,onpointerdown:e=>{if(e.button===0||e.pointerType==='touch')buzz()},onclick:buzz},bw===uid?'DU!':bw||ex?'Gesperrt':left()===0?'Zeit um':'BUZZ'));
+  const bz=h('div',{class:'bzw'+(small?' mini':''),'data-k':'bz',onpointerdown:late},h('button',{id:'buzz',type:'button',class:(bw===uid?'you':'')+(myBuzz===s.qid+'_'+s.round&&!bw?' dn':''),disabled:!!bw||!!ex||left()===0,onpointerdown:e=>{if(e.button===0||e.pointerType==='touch')buzz()},onclick:buzz},bw===uid?'DU!':bw||ex?'Gesperrt':left()===0?'Zeit um':'BUZZ'));
   const run=['open','locked'].includes(ph)&&left()!==0,done=s.qid&&!run&&ph!=='ready';
   const box=h('div',{class:'panel','data-k':'box',style:note.l?'border-color:var(--gn)':''},h('div',{class:'row sp'},h('h3',{},ty==='est'&&s.qid&&!done?'Deine Schätzung':'Dein Textfeld'),note.l?h('span',{class:'tag',style:'background:#0b7a43'},'Eingeloggt'):''),h('div',{class:'row',style:'margin-top:8px;flex-wrap:nowrap'},h('input',{id:'ans','data-k':'an'+(s.qid||'x'),'data-keep':'',maxlength:200,autocomplete:'off',value:note.t,placeholder:ty==='est'&&run?'Zahl eingeben':ty==='mc'&&run?'Platz für Notizen':'Antwort oder Notiz eingeben','aria-label':'Dein Textfeld',style:'font-size:20px',readonly:note.l,oninput:e=>typeNote(e.target.value),onkeydown:e=>{if(e.key==='Enter'&&!note.l)lockNote(true)}}),note.l?B('Ändern',()=>lockNote(false)):B('Einloggen',()=>lockNote(true),'p')),
     h('p',{class:'mu sm',style:'margin-top:6px'},done&&ty!=='mc'?'Die Frage ist vorbei. Was du jetzt schreibst, ist nur noch eine Notiz.':ty==='mc'&&run?'Deine Antwort wählst du oben. Hier kannst du dir Notizen machen.':note.l?'Fertig. Mit „Ändern“ kannst du es dir noch anders überlegen.':'Nur du und der Moderator sehen, was du schreibst. Bei der nächsten Frage wird das Feld geleert.'));
@@ -605,14 +628,15 @@ function playTab(){
     if(ty==='mc')st.append(tiles(x.opts,{k:s.qid,good:ph==='closed'||s.reveal?solOf(x):null}));
     st.append(h('div',{class:'box g'},'Lösung: ',h('b',{},solOf(x)),h('span',{class:'mu sm'},s.reveal?'  (für alle sichtbar)':'  (nur du)')));if(inf)st.append(h('div',{class:'box'},h('b',{},'Zusatzinfo: '),inf));
     x.tips.slice(0,tips).forEach((t,i)=>st.append(h('div',{class:'box'},h('b',{},'Tipp '+(i+1)+': '),t)));
-    if(w)st.append(h('div',{class:'who','data-k':'w'+s.round},nm(w)+' hat gebuzzert!'),JA.some(t=>jAct(w,t))?h('div',{class:'row',style:'margin-top:6px'},jokers(w)):'');
+    if(w)st.append(h('div',{class:'who','data-k':'w'+s.round},nm(w)+' hat gebuzzert!'),h('div',{class:'rea','data-k':'tm1'},times().map((x,i)=>h('span',{},(i+1)+'. '+nm(x.id)+' ',h('b',{},i?'+'+sek(x.d/1000):sek(x.ms==null?null:x.ms/1000)))),s.status==='ready'?h('span',{class:'tag'},'beim Vorlesen'):''),JA.some(t=>jAct(w,t))?h('div',{class:'row',style:'margin-top:6px'},jokers(w)):'');
     if(s.note)st.append(h('div',{class:'box m'},s.note));
     if(ph==='open'&&ty==='bz'&&ids.length&&ids.every(i=>(s.excluded||{})[i]))st.append(h('div',{class:'box a'},'Alle Spieler sind gesperrt. Beende die Runde oder entsperre jemanden.'));
     if(an.length&&ty!=='bz')st.append(h('div',{class:'box'},h('b',{},'Antworten'),an.map(o=>h('div',{class:'row sp','data-k':o.id},h('span',{},nm(o.id),o.s?'':h('span',{class:'mu sm'},' (nicht eingeloggt)')),h('b',{style:o.ok||(s.wins||{})[o.id]?'color:var(--gn)':''},o.t,o.d!=null?h('span',{class:'mu sm'},'  Abstand '+fmt(o.d)):'')))));
     const aw=Object.keys(s.award||{}).filter(i=>P()[i]);if(aw.length)st.append(h('div',{class:'box g row sp','data-k':'aw'},h('span',{},'Vorschlag: ',h('b',{},aw.map(i=>nm(i)+' '+sgn(s.award[i])).join(', '))),h('div',{class:'row'},A('Punkte geben','p',award,'ok'),A('Verwerfen','',()=>commit(null,{},{'state/award':null}),'gh'))));
+    if(['ready','open','locked'].includes(ph)||ty!=='bz'&&!s.evald)st.append(ptBar(ty));
     if(ph==='ready'){put(A('Frage freigeben','f',release,'p xl'));if(Q.rand.on)put(A('Andere Frage ziehen','n',anyNext))}
     else if(ph==='open'){if(ty!=='bz')put(A(ty==='est'?'Auflösen':'Auswerten','a',evaluate,'p xl'));put(A('Runde beenden','e',closeQ))}
-    else if(ph==='locked')put(A('Richtig','r',doRight,'ok xl'),A('Falsch','w',doWrong,'no xl'),A('Fehl-Buzz','z',()=>reopen()),A('Fehl-Buzz + sperren','x',nerv),A('Runde beenden','e',closeQ));
+    else if(ph==='locked')put(A('Richtig +'+ptOf('pts')*(dbl(w)?2:1),'r',doRight,'ok xl'),A('Falsch'+(ptOf('minus')?' −'+ptOf('minus'):'')+(ptOf('others')?' · andere +'+ptOf('others'):''),'w',doWrong,'no xl'),A('Fehl-Buzz','z',()=>reopen()),A('Fehl-Buzz + sperren','x',nerv),A('Runde beenden','e',closeQ));
     else{if(ty!=='bz'&&!s.evald)put(A(ty==='est'?'Auflösen':'Auswerten','a',evaluate,'p xl'));else put(nBtn());if(!s.reveal)put(A('Lösung für alle zeigen','l',reveal));if(!s.results&&an.length&&(ty==='bz'||s.evald))put(A('Alle Antworten zeigen','s',showAll));if(ty==='bz')put(A('Frage noch einmal öffnen','b',()=>reopen(true)));if(ty!=='bz'&&!s.evald)put(nBtn())}
     if(tips<x.tips.length)put(A('Tipp '+(tips+1)+' ansehen','t',()=>{tips++;render()}));
   }
@@ -623,6 +647,9 @@ function playTab(){
     h('div',{class:'chips',style:'margin-top:12px'},l.map((q,i)=>h('button',{type:'button',class:'chip c-'+typeOf(q)+(q.id===s.hid?' cur':'')+(q.done?' done':''),title:q.q,'aria-label':'Frage '+(i+1)+': '+q.q,onclick:()=>loadQ(q)},String(i+1)))),h('p',{class:'mu sm',style:'margin-top:10px'},'Rahmen: Lila Buzzer, Blau Multiple Choice, Orange Schätzfrage. Blass = schon gespielt.')));
   return h('div',{class:'play'},h('div',{class:'col'},st,nav),hostPlayers());
 }
+/* Punkte für die laufende Frage, frei änderbar */
+function ptBar(ty){const one=(k,t)=>h('div',{class:'pt1','data-k':k},h('span',{class:'mu sm'},t),h('div',{class:'row',style:'gap:4px;flex-wrap:nowrap'},B('−',()=>setPt(k,ptOf(k)-1),'s',{'aria-label':t+' weniger'}),h('input',{id:'pt-'+k,type:'number',inputmode:'numeric',min:0,max:9999,value:String(ptOf(k)),'aria-label':t,oninput:e=>setPt(k,e.target.value),onkeydown:e=>{if(e.key==='Enter')e.target.blur()}}),B('+',()=>setPt(k,ptOf(k)+1),'s',{'aria-label':t+' mehr'})));
+  return h('div',{class:'ptb','data-k':'ptb'},one('pts','Richtig: Punkte'),ty==='bz'?[one('others','Falsch: alle anderen +'),one('minus','Falsch: Abzug −')]:'')}
 /* Eingabefeld eines Spielers, für den Moderator immer sichtbar */
 function inBox(id){const s=S(),n=(D.notes||{})[id],ok=n&&(n.q||'')===(s.qid||''),a=s.type==='mc'?((D.answers||{})[s.qid]||{})[id]:null,i=a?(s.opts||[]).indexOf(a.t):-1;
   return h('div',{class:'inb'+(ok&&n.l?' lk':''),'data-k':'inb'},a?h('div',{},h('span',{class:'mu sm'},'Auswahl: '),h('b',{},(i>=0?letters[i]+' – ':'')+a.t)):'',h('div',{},ok&&n.t?[h('b',{},n.t),h('span',{class:'mu sm'},n.l?'  eingeloggt':'  noch offen')]:h('span',{class:'mu sm'},'Textfeld leer')))}
@@ -654,7 +681,7 @@ function teamTab(){
 function setupTab(){
   const set=(k,f)=>v=>{Q[k]=f?f(v):v;pushCfg()},R1=Q.rand,cs=catsAll();
   return h('div',{class:'two'},
-    h('div',{class:'panel col'},h('h2',{},'Punkte'),sw('Punkte automatisch vergeben',Q.autoPts,set('autoPts'),'Aus = das Spiel schlägt die Punkte nur vor, du bestätigst oder vergibst sie selbst.'),F('Punkte für eine richtige Antwort',num(Q.pts,set('pts'))),F('Abzug bei falscher Buzzer-Antwort',num(Q.minus,set('minus'))),F('Punkte für alle anderen bei falscher Antwort (nur automatisch)',num(Q.others,set('others')))),
+    h('div',{class:'panel col'},h('h2',{},'Punkte'),h('p',{class:'mu sm'},'Das ist die Vorgabe. Bei jeder Frage kannst du die Punkte im Reiter „Spiel“ noch ändern, bevor du auf Richtig oder Falsch drückst.'),B('Pietsmiet-Regeln einstellen',()=>{Q.ptsN=true;Q.others=1;Q.minus=0;pushCfg();toast('Eingestellt: Richtig = so viele Punkte wie Spieler, Falsch = alle anderen +1.')},'p'),sw('Richtig = so viele Punkte wie Spieler',Q.ptsN,set('ptsN'),'Bei 5 Spielern gibt es 5 Punkte. Gezählt wird, wer gerade verbunden ist (jetzt '+nOn()+').'),Q.ptsN?'':F('Punkte für eine richtige Antwort',num(Q.pts,set('pts'))),F('Falsch: Punkte für jeden anderen Spieler',num(Q.others,set('others'))),F('Falsch: Abzug für den Spieler selbst',num(Q.minus,set('minus'))),sw('Schätzfragen und Multiple Choice automatisch werten',Q.autoPts,set('autoPts'),'Aus = das Spiel schlägt die Punkte dort nur vor, du bestätigst sie. Beim Buzzer zählt immer dein Klick auf Richtig oder Falsch.')),
     h('div',{class:'panel col'},h('h2',{},'Ablauf'),F('Zeit pro Frage in Sekunden (0 = ohne Timer)',num(Q.tsec,set('tsec'),0,3600)),sw('Nach falscher Antwort sperren',Q.lock!==false,set('lock'),'Der Spieler darf bei dieser Frage nicht mehr buzzern.'),sw('Geladene Frage sofort freigeben',Q.auto,set('auto'),'Die Frage erscheint ohne Extra-Klick bei allen.')),
     h('div',{class:'panel col'},h('h2',{},'Joker'),sw('Joker-System an',Q.jokers,set('jokers'),'Du kannst jederzeit Joker vergeben oder wegnehmen, auch mitten in einer Frage.'),Q.jokers?[h('h3',{},'So viele bekommt jeder neue Spieler zum Start'),JT.map(t=>h('div',{class:'row sp'},h('span',{class:'jk j-'+t,'data-tip':t},ic(t,16),JK[t].n),h('div',{style:'width:90px'},num(Q.start[t],v=>{Q.start[t]=v;saveQ()},0,9)))),F('Zeitjoker: zusätzliche Sekunden',num(Q.tadd,set('tadd'),1,300))]:''),
     h('div',{class:'panel col'},h('h2',{},'Zufällige Fragen'),sw('Nächste Frage zufällig ziehen',R1.on,v=>{R1.on=v;saveQ();render()},'Du siehst die gezogene Frage zuerst allein und kannst neu ziehen.'),R1.on?[sw('Schon gespielte Fragen wieder zulassen',R1.again,v=>{R1.again=v;saveQ();render()}),cs.length?[h('h3',{},'Nur diese Kategorien (nichts gewählt = alle)'),cs.map(c=>sw(c,R1.cats.includes(c),v=>{R1.cats=v?[...R1.cats,c]:R1.cats.filter(y=>y!==c);saveQ();render()}))]:'']:''),
